@@ -16,6 +16,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -223,6 +224,34 @@ public class Job extends Base {
 	private Deque<Closeable> resourcesToClose = new LinkedList<>();
 
 	public boolean recoverOnlyDeletedRecords = false;
+
+	/** Tables whose records are reported, null for all tables. */
+	private volatile Set<String> tablesOfInterest = null;
+
+	/**
+	 * Restrict the recovery to the records of the given tables (the names are compared
+	 * case insensitive, as SQLite does). The records of other tables, and the records which
+	 * could not be assigned to a table (__UNASSIGNED), are dropped as soon as they are found,
+	 * which saves the memory to keep them until the end of the analysis. The schema of all
+	 * tables is still read ({@link #headers}).
+	 *
+	 * @param tables names of the tables of interest; null or empty for all tables (default)
+	 */
+	public void setTablesOfInterest(Collection<String> tables) {
+		if (tables == null || tables.isEmpty()) {
+			tablesOfInterest = null;
+			return;
+		}
+		Set<String> set = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		set.addAll(tables);
+		tablesOfInterest = set;
+	}
+
+	/** @return true, if the records of the table are reported */
+	public boolean isTableOfInterest(String tableName) {
+		Set<String> tables = tablesOfInterest;
+		return tables == null || (tableName != null && tables.contains(tableName));
+	}
 
 	/**
 	 * B-tree balancing leaves copies of current records in the free space of pages. By
@@ -1762,6 +1791,8 @@ public class Job extends Base {
     }
 
     public void addRow(SqliteInternalRow row) {
+        if (!isTableOfInterest(row.getTableName()))
+            return;
         row.compact();
         Queue<SqliteInternalRow> collected = collectedRows;
         if (collected != null) {
@@ -1772,6 +1803,8 @@ public class Job extends Base {
     }
 
     private void addRowNow(SqliteInternalRow row) {
+        if (!isTableOfInterest(row.getTableName()))
+            return;
         /* a deleted record with only NULL values holds no information (e.g. carved from zeroed space) */
         if (row.isDeletedRow() && Auxiliary.isEmptyRow(row)) {
             return;
