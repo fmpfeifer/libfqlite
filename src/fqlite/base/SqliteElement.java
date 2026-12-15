@@ -23,6 +23,31 @@ public class SqliteElement {
 	public int length;
 	public Charset charset;
 
+	/* SqliteElement is immutable in practice: share one instance per (type, length, charset) */
+	private static final java.util.concurrent.ConcurrentHashMap<Long, SqliteElement>[] CACHE = newCache();
+	private static final int CACHE_MAX_LEN = 1 << 16;
+
+	@SuppressWarnings("unchecked")
+	private static java.util.concurrent.ConcurrentHashMap<Long, SqliteElement>[] newCache() {
+		return new java.util.concurrent.ConcurrentHashMap[] { new java.util.concurrent.ConcurrentHashMap<>(),
+				new java.util.concurrent.ConcurrentHashMap<>(), new java.util.concurrent.ConcurrentHashMap<>() };
+	}
+
+	private static int charsetSlot(Charset cs) {
+		if (cs == java.nio.charset.StandardCharsets.UTF_8) return 0;
+		if (cs == java.nio.charset.StandardCharsets.UTF_16LE) return 1;
+		if (cs == java.nio.charset.StandardCharsets.UTF_16BE) return 2;
+		return -1;
+	}
+
+	public static SqliteElement of(SerialTypes type, StorageClasses serial, int length, Charset charset) {
+		int slot = charsetSlot(charset);
+		if (slot < 0 || length < 0 || length >= CACHE_MAX_LEN)
+			return new SqliteElement(type, serial, length, charset);
+		long key = ((long) type.ordinal() << 40) | ((long) serial.ordinal() << 32) | length;
+		return CACHE[slot].computeIfAbsent(key, k -> new SqliteElement(type, serial, length, charset));
+	}
+
 	public SqliteElement(SerialTypes type, StorageClasses serial, int length, Charset charset) {
 		this.length = length;
 		this.type = type;

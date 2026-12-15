@@ -1614,13 +1614,17 @@ public class Job extends Base {
         }
 
         /* the values (and rowids) of the current records, to detect copies of them */
-        Map<Long, Set<Long>> live = new HashMap<>();
+        /* content keys, and content keys combined with the rowid: primitive sets, no boxing */
+        fqlite.util.LongHashSet live = new fqlite.util.LongHashSet();
+        fqlite.util.LongHashSet liveWithRowid = new fqlite.util.LongHashSet();
         if (!keepCopiesOfLiveRecords && deletedRecords) {
             for (SqliteInternalRow row : result) {
                 if (!row.isDeletedRow()) {
                     long key = contentKey(row);
-                    if (key != NO_KEY)
-                        live.computeIfAbsent(key, k -> new HashSet<>()).add(row.getRowId());
+                    if (key != NO_KEY) {
+                        live.add(key);
+                        liveWithRowid.add(withRowid(key, row.getRowId()));
+                    }
                 }
             }
         }
@@ -1646,7 +1650,7 @@ public class Job extends Base {
         for (SqliteInternalRow row : result) {
             if (!row.isDeletedRow())
                 continue;
-            if (!live.isEmpty() && isCopyOfLiveRecord(row, live))
+            if (!live.isEmpty() && isCopyOfLiveRecord(row, live, liveWithRowid))
                 continue;
             if (row.isTruncated() && isFragmentOfLiveRecord(row, liveByFirst.get(row.getTableName())))
                 continue;
@@ -1744,17 +1748,21 @@ public class Job extends Base {
     }
 
     /** A deleted record with the values of a current record (and the same rowid, if it is known). */
-    private boolean isCopyOfLiveRecord(SqliteInternalRow row, Map<Long, Set<Long>> live) {
+    private static long withRowid(long key, long rowid) {
+        long h = key ^ (rowid * 0x9E3779B97F4A7C15L);
+        return h * 0xC2B2AE3D27D4EB4FL + 0x165667B19E3779F9L;
+    }
+
+    private boolean isCopyOfLiveRecord(SqliteInternalRow row, fqlite.util.LongHashSet live,
+            fqlite.util.LongHashSet liveWithRowid) {
         long key = contentKey(row);
-        if (key == NO_KEY)
+        if (key == NO_KEY || !live.contains(key))
             return false;
-        Set<Long> rowids = live.get(key);
-        if (rowids == null)
-            return false;
-        return row.getRowId() == Long.MIN_VALUE || rowids.contains(row.getRowId());
+        return row.getRowId() == Long.MIN_VALUE || liveWithRowid.contains(withRowid(key, row.getRowId()));
     }
 
     public void addRow(SqliteInternalRow row) {
+        row.compact();
         Queue<SqliteInternalRow> collected = collectedRows;
         if (collected != null) {
             collected.add(row);
