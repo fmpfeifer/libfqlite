@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
@@ -46,6 +47,7 @@ import fqlite.parser.SQLiteSchemaParser;
 import fqlite.util.Auxiliary;
 import fqlite.util.ByteSeqSearcher;
 import fqlite.util.Logger;
+import fqlite.util.LongHashSet;
 import fqlite.util.LongPositionByteBuffer;
 import fqlite.util.LongPositionByteBufferWrapper;
 import fqlite.util.RandomAccessFileReader;
@@ -242,7 +244,7 @@ public class Job extends Base {
 			tablesOfInterest = null;
 			return;
 		}
-		Set<String> set = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		Set<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 		set.addAll(tables);
 		tablesOfInterest = set;
 	}
@@ -1644,8 +1646,8 @@ public class Job extends Base {
 
         /* the values (and rowids) of the current records, to detect copies of them */
         /* content keys, and content keys combined with the rowid: primitive sets, no boxing */
-        fqlite.util.LongHashSet live = new fqlite.util.LongHashSet();
-        fqlite.util.LongHashSet liveWithRowid = new fqlite.util.LongHashSet();
+        LongHashSet live = new LongHashSet();
+        LongHashSet liveWithRowid = new LongHashSet();
         if (!keepCopiesOfLiveRecords && deletedRecords) {
             for (SqliteInternalRow row : result) {
                 if (!row.isDeletedRow()) {
@@ -1782,8 +1784,8 @@ public class Job extends Base {
         return h * 0xC2B2AE3D27D4EB4FL + 0x165667B19E3779F9L;
     }
 
-    private boolean isCopyOfLiveRecord(SqliteInternalRow row, fqlite.util.LongHashSet live,
-            fqlite.util.LongHashSet liveWithRowid) {
+    private boolean isCopyOfLiveRecord(SqliteInternalRow row, LongHashSet live,
+            LongHashSet liveWithRowid) {
         long key = contentKey(row);
         if (key == NO_KEY || !live.contains(key))
             return false;

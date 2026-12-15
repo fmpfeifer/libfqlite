@@ -3,8 +3,10 @@ package fqlite.base;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.sql.Date;
 import java.text.SimpleDateFormat;
+import java.util.concurrent.ConcurrentHashMap;
 import fqlite.types.SerialTypes;
 import fqlite.types.StorageClasses;
 import fqlite.util.Auxiliary;
@@ -24,19 +26,19 @@ public class SqliteElement {
 	public Charset charset;
 
 	/* SqliteElement is immutable in practice: share one instance per (type, length, charset) */
-	private static final java.util.concurrent.ConcurrentHashMap<Long, SqliteElement>[] CACHE = newCache();
+	private static final ConcurrentHashMap<Long, SqliteElement>[] CACHE = newCache();
 	private static final int CACHE_MAX_LEN = 1 << 16;
 
 	@SuppressWarnings("unchecked")
-	private static java.util.concurrent.ConcurrentHashMap<Long, SqliteElement>[] newCache() {
-		return new java.util.concurrent.ConcurrentHashMap[] { new java.util.concurrent.ConcurrentHashMap<>(),
-				new java.util.concurrent.ConcurrentHashMap<>(), new java.util.concurrent.ConcurrentHashMap<>() };
+	private static ConcurrentHashMap<Long, SqliteElement>[] newCache() {
+		return new ConcurrentHashMap[] { new ConcurrentHashMap<>(),
+				new ConcurrentHashMap<>(), new ConcurrentHashMap<>() };
 	}
 
 	private static int charsetSlot(Charset cs) {
-		if (cs == java.nio.charset.StandardCharsets.UTF_8) return 0;
-		if (cs == java.nio.charset.StandardCharsets.UTF_16LE) return 1;
-		if (cs == java.nio.charset.StandardCharsets.UTF_16BE) return 2;
+		if (cs == StandardCharsets.UTF_8) return 0;
+		if (cs == StandardCharsets.UTF_16LE) return 1;
+		if (cs == StandardCharsets.UTF_16BE) return 2;
 		return -1;
 	}
 
