@@ -16,6 +16,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
@@ -45,6 +47,7 @@ import fqlite.parser.SQLiteSchemaParser;
 import fqlite.util.Auxiliary;
 import fqlite.util.ByteSeqSearcher;
 import fqlite.util.Logger;
+import fqlite.util.LongHashSet;
 import fqlite.util.LongPositionByteBuffer;
 import fqlite.util.LongPositionByteBufferWrapper;
 import fqlite.util.RandomAccessFileReader;
@@ -223,6 +226,34 @@ public class Job extends Base {
 	private Deque<Closeable> resourcesToClose = new LinkedList<>();
 
 	public boolean recoverOnlyDeletedRecords = false;
+
+	/** Tables whose records are reported, null for all tables. */
+	private volatile Set<String> tablesOfInterest = null;
+
+	/**
+	 * Restrict the recovery to the records of the given tables (the names are compared
+	 * case insensitive, as SQLite does). The records of other tables, and the records which
+	 * could not be assigned to a table (__UNASSIGNED), are dropped as soon as they are found,
+	 * which saves the memory to keep them until the end of the analysis. The schema of all
+	 * tables is still read ({@link #headers}).
+	 *
+	 * @param tables names of the tables of interest; null or empty for all tables (default)
+	 */
+	public void setTablesOfInterest(Collection<String> tables) {
+		if (tables == null || tables.isEmpty()) {
+			tablesOfInterest = null;
+			return;
+		}
+		Set<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		set.addAll(tables);
+		tablesOfInterest = set;
+	}
+
+	/** @return true, if the records of the table are reported */
+	public boolean isTableOfInterest(String tableName) {
+		Set<String> tables = tablesOfInterest;
+		return tables == null || (tableName != null && tables.contains(tableName));
+	}
 
 	/**
 	 * B-tree balancing leaves copies of current records in the free space of pages. By
@@ -1614,13 +1645,17 @@ public class Job extends Base {
         }
 
         /* the values (and rowids) of the current records, to detect copies of them */
-        Map<Long, Set<Long>> live = new HashMap<>();
+        /* content keys, and content keys combined with the rowid: primitive sets, no boxing */
+        LongHashSet live = new LongHashSet();
+        LongHashSet liveWithRowid = new LongHashSet();
         if (!keepCopiesOfLiveRecords && deletedRecords) {
             for (SqliteInternalRow row : result) {
                 if (!row.isDeletedRow()) {
                     long key = contentKey(row);
-                    if (key != NO_KEY)
-                        live.computeIfAbsent(key, k -> new HashSet<>()).add(row.getRowId());
+                    if (key != NO_KEY) {
+                        live.add(key);
+                        liveWithRowid.add(withRowid(key, row.getRowId()));
+                    }
                 }
             }
         }
@@ -1646,7 +1681,7 @@ public class Job extends Base {
         for (SqliteInternalRow row : result) {
             if (!row.isDeletedRow())
                 continue;
-            if (!live.isEmpty() && isCopyOfLiveRecord(row, live))
+            if (!live.isEmpty() && isCopyOfLiveRecord(row, live, liveWithRowid))
                 continue;
             if (row.isTruncated() && isFragmentOfLiveRecord(row, liveByFirst.get(row.getTableName())))
                 continue;
@@ -1744,17 +1779,23 @@ public class Job extends Base {
     }
 
     /** A deleted record with the values of a current record (and the same rowid, if it is known). */
-    private boolean isCopyOfLiveRecord(SqliteInternalRow row, Map<Long, Set<Long>> live) {
+    private static long withRowid(long key, long rowid) {
+        long h = key ^ (rowid * 0x9E3779B97F4A7C15L);
+        return h * 0xC2B2AE3D27D4EB4FL + 0x165667B19E3779F9L;
+    }
+
+    private boolean isCopyOfLiveRecord(SqliteInternalRow row, LongHashSet live,
+            LongHashSet liveWithRowid) {
         long key = contentKey(row);
-        if (key == NO_KEY)
+        if (key == NO_KEY || !live.contains(key))
             return false;
-        Set<Long> rowids = live.get(key);
-        if (rowids == null)
-            return false;
-        return row.getRowId() == Long.MIN_VALUE || rowids.contains(row.getRowId());
+        return row.getRowId() == Long.MIN_VALUE || liveWithRowid.contains(withRowid(key, row.getRowId()));
     }
 
     public void addRow(SqliteInternalRow row) {
+        if (!isTableOfInterest(row.getTableName()))
+            return;
+        row.compact();
         Queue<SqliteInternalRow> collected = collectedRows;
         if (collected != null) {
             collected.add(row);
@@ -1764,6 +1805,8 @@ public class Job extends Base {
     }
 
     private void addRowNow(SqliteInternalRow row) {
+        if (!isTableOfInterest(row.getTableName()))
+            return;
         /* a deleted record with only NULL values holds no information (e.g. carved from zeroed space) */
         if (row.isDeletedRow() && Auxiliary.isEmptyRow(row)) {
             return;

@@ -40,6 +40,15 @@ public class SqliteInternalRow {
     public void append(SqliteElementData elementData) {
         rowData.add(elementData);
     }
+
+    /**
+     * Stores the values in one byte array (instead of one object and one array per value).
+     * Called when the row is complete: the values cannot be appended to anymore.
+     */
+    void compact() {
+        if (!(rowData instanceof CompactRowData))
+            rowData = new CompactRowData(rowData);
+    }
     
     public List<SqliteElementData> getRowData() {
         return rowData;

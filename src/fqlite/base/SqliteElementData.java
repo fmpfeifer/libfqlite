@@ -19,6 +19,21 @@ public class SqliteElementData {
         this.charset = column.charset;
     }
     
+    /* used by CompactRowData to rebuild a value */
+    SqliteElementData(SqliteElement column, byte[] data, Charset charset) {
+        this.column = column;
+        this.data = data;
+        this.charset = charset;
+    }
+
+    SqliteElement column() {
+        return column;
+    }
+
+    Charset charset() {
+        return charset;
+    }
+
     public SqliteElementData(String data, Charset charset) {
         this.column = null;
         if (null == data) {

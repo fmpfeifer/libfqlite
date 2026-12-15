@@ -903,34 +903,34 @@ public class Auxiliary extends Base {
 
 			switch ((int)columns[i]) {
 			case 0: // primary key or null value <empty> cell
-				column[i] = new SqliteElement(SerialTypes.PRIMARY_KEY, StorageClasses.INT, 0, charset);
+				column[i] = SqliteElement.of(SerialTypes.PRIMARY_KEY, StorageClasses.INT, 0, charset);
 				break;
 			case 1: // 8bit complement integer
-				column[i] = new SqliteElement(SerialTypes.INT8, StorageClasses.INT, 1, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT8, StorageClasses.INT, 1, charset);
 				break;
 			case 2: // 16bit integer
-				column[i] = new SqliteElement(SerialTypes.INT16, StorageClasses.INT, 2, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT16, StorageClasses.INT, 2, charset);
 				break;
 			case 3: // 24bit integer
-				column[i] = new SqliteElement(SerialTypes.INT24, StorageClasses.INT, 3, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT24, StorageClasses.INT, 3, charset);
 				break;
 			case 4: // 32bit integer
-				column[i] = new SqliteElement(SerialTypes.INT32, StorageClasses.INT, 4, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT32, StorageClasses.INT, 4, charset);
 				break;
 			case 5: // 48bit integer
-				column[i] = new SqliteElement(SerialTypes.INT48, StorageClasses.INT, 6, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT48, StorageClasses.INT, 6, charset);
 				break;
 			case 6: // 64bit integer
-				column[i] = new SqliteElement(SerialTypes.INT64, StorageClasses.INT, 8, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT64, StorageClasses.INT, 8, charset);
 				break;
 			case 7: // Big-endian floating point number
-				column[i] = new SqliteElement(SerialTypes.FLOAT64, StorageClasses.FLOAT, 8, charset);
+				column[i] = SqliteElement.of(SerialTypes.FLOAT64, StorageClasses.FLOAT, 8, charset);
 				break;
 			case 8: // Integer constant 0
-				column[i] = new SqliteElement(SerialTypes.INT0, StorageClasses.INT, 0, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT0, StorageClasses.INT, 0, charset);
 				break;
 			case 9: // Integer constant 1
-				column[i] = new SqliteElement(SerialTypes.INT1, StorageClasses.INT, 0, charset);
+				column[i] = SqliteElement.of(SerialTypes.INT1, StorageClasses.INT, 0, charset);
 				break;
 			case 10: // not used ;
 				columns[i] = 0;
@@ -944,7 +944,7 @@ public class Auxiliary extends Base {
 					// BLOB with the length (N-12)/2
 				    int len = (int) (columns[i] - 12) / 2;
 				    if (len >= 0) {
-				        column[i] = new SqliteElement(SerialTypes.BLOB, StorageClasses.BLOB, len, charset);
+				        column[i] = SqliteElement.of(SerialTypes.BLOB, StorageClasses.BLOB, len, charset);
 				    }
 				} 
 				else // odd
@@ -952,7 +952,7 @@ public class Auxiliary extends Base {
 					// String in database encoding (N-13)/2
 				    int len = (int) (columns[i] - 13) / 2;
 				    if (len >= 0 ) {
-				        column[i] = new SqliteElement(SerialTypes.STRING, StorageClasses.TEXT, len, charset);
+				        column[i] = SqliteElement.of(SerialTypes.STRING, StorageClasses.TEXT, len, charset);
 				    }
 				}
 
